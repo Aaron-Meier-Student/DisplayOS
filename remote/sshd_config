@@ -1,0 +1,15 @@
+Port 48222
+AddressFamily inet
+HostKey /etc/displayos/host
+PidFile /run/displayos-sshd.pid
+AllowUsers displayos
+UsePAM yes
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AuthorizedKeysFile /etc/displayos/authorized_keys
+DisableForwarding yes
+PermitTTY no
+PermitUserRC no
+ForceCommand /usr/bin/python3 -I /opt/displayos/remote.py command

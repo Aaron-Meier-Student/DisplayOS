@@ -1,0 +1,16 @@
+name: Source checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m unittest discover -s tests
+      - run: python -m py_compile launcher.py pack.py remote/*.py manager/*.py manager/*.pyw
+      - run: for script in *.sh iso/*.sh iso/*.hook.* tests/*.sh profile; do sh -n "$script" || exit; done
+      - run: for script in frontend/*.js; do node --check "$script" || exit; done

@@ -1,0 +1,8 @@
+[Unit]
+Description=DisplayOS LAN announcements
+PartOf=displayos-ssh.service
+
+[Service]
+DynamicUser=yes
+ExecStart=/usr/bin/python3 -I /opt/displayos/remote.py announce
+Restart=on-failure

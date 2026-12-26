@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+sh /live-build/config/displayos/install.sh --image
+# The separate, restricted endpoint is started only after local pairing.
+systemctl disable ssh.service ssh.socket

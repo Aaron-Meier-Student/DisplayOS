@@ -1,0 +1,12 @@
+[Unit]
+Description=DisplayOS management over SSH
+After=network.target
+Wants=displayos-discovery.service
+
+[Service]
+ExecStartPre=/usr/bin/install -d -m 0755 /run/sshd
+ExecStart=/usr/sbin/sshd -D -e -f /etc/displayos/sshd_config
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

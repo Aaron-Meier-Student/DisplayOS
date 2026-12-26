@@ -1,0 +1,17 @@
+/build/
+/displayos-test.qcow2
+__pycache__/
+*.py[cod]
+*.iso
+*.qcow2
+*.exe
+*.spec
+*.sha256
+*.dapp
+*.dplugin
+*.key
+*.pem
+.env
+.venv/
+.displayos/
+node_modules/

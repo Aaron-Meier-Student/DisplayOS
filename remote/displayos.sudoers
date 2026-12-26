@@ -1,0 +1,1 @@
+displayos ALL=(root) NOPASSWD: /usr/local/bin/displayos pair, /usr/local/bin/displayos unpair, /usr/bin/systemctl --no-block reboot, /usr/bin/systemctl --no-block poweroff

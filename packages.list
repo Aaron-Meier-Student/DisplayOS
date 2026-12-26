@@ -1,0 +1,4 @@
+python3 cage cog dbus-user-session libpam-systemd
+libegl-mesa0 libgl1-mesa-dri libgles2 xkb-data fonts-dejavu-core
+whiptail network-manager wpasupplicant polkitd ca-certificates procps kbd
+openssh-server sudo udisks2 brightnessctl alsa-utils
