@@ -20,6 +20,8 @@ unsquashfs -no-progress -d "$temp/root" "$temp/root.squashfs" \
 diff -r apps/example "$temp/root/opt/displayos/apps/example"
 test "$(ls -A "$temp/root/opt/displayos/apps")" = example
 cmp launcher.py "$temp/root/opt/displayos/launcher.py"
+cmp sway.conf "$temp/root/opt/displayos/sway.conf"
+test -s "$temp/root/opt/displayos/cog-pointer.so"
 cmp remote/remote.py "$temp/root/opt/displayos/remote.py"
 cmp remote/protocol.py "$temp/root/opt/displayos/protocol.py"
 # A normal user in the image would prevent Debian from creating the admin.

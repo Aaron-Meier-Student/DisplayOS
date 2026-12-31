@@ -25,7 +25,7 @@ function runningApp() {
   return `<main class="running"><header>${brand}${previewButton()}</header>
     <section>${tile(current?.glyph||'stop','red')}<h1>${device.active===0?'Display ready':esc(current?.name||'Application stopped')}</h1>
       ${device.active===0?button('counter',count?'Inputs received: '+count:'Test input','hand-tap','primary large-button'):'<p>Application preview</p>'}
-    </section><footer>${state.trigger.mode==='disabled'?'Local menu disabled':button('lock','Administrator menu','lock','ghost')}<small>${esc(triggerText())}</small></footer></main>`;
+    </section><footer>${!menuVisible()?'':button('lock','Administrator menu','lock','ghost')}<small>${esc(triggerText())}</small></footer></main>`;
 }
 function setup() {
   const steps=['Welcome','Device','Review'];
@@ -77,7 +77,7 @@ function preview() {
   };
 }
 function toggleSetting(key) {
-  state[key]=!state[key];
+  state[key]=key==='menuIcon'?!menuVisible():!state[key];
   if(key==='wifi')logEvent('wifi-high',state.wifi?'Connected to '+state.network:'Wi-Fi disconnected');
   closeDialog();save();render();
 }

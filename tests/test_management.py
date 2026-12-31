@@ -78,8 +78,7 @@ class ManagementTest(unittest.TestCase):
                                                        "entry": "service", "type": "native"}))
             archive.writestr("service", "#!/bin/sh\nexit 0\n")
         with patch.object(launcher, "STATE", self.root.parent):
-            request = read_bundle(path)
-            self.assertEqual(remote.execute(request)["plugins"], {"demo": "Demo"})
+            self.assertEqual(remote.install(path)["plugins"], {"demo": "Demo"})
             for action, disabled in (("disable", ["demo"]), ("enable", []), ("restart", []), ("remove", [])):
                 result = remote.execute({"action": action + "-plugin", "app": "demo"})
                 self.assertEqual(result["disabled"], disabled)
@@ -131,3 +130,91 @@ class ManagementTest(unittest.TestCase):
             self.assertEqual(error.exception.code, 403)
         with urlopen(Request(origin + "/api", data=b"{}", headers=dict(auth, Origin=origin)), timeout=2) as r:
             self.assertEqual(json.load(r)["value"], "ok")
+
+    def test_streamed_manager_package_exceeds_previous_limits(self):
+        import io
+        import runpy
+        import sys
+        import zipfile
+        with (patch.object(launcher, "STATE", self.root.parent),
+              patch.object(client, "HOME", self.root.parent / "manager"),
+              patch.dict(sys.modules, {"client": client}),
+              patch("threading.Thread.start")):
+            fleet = runpy.run_path("manager/manager.pyw")["Fleet"]()
+            path = self.root.parent / "large.dapp"
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("app.json", json.dumps(dict(id="large", entry="index.html",
+                                                        type="web", name="Large")))
+                z.writestr("index.html", "<h1>Large</h1>")
+                for i in range(520):
+                    z.writestr(f"files/{i}", "data")
+                with z.open("video", "w") as stream:
+                    for _ in range(50):
+                        stream.write(bytes(1024 * 1024))
+            with path.open("rb") as src:
+                fleet.upload(".dapp", src, path.stat().st_size)
+            with (fleet.library / path.name).open("rb") as src:
+                remote.receive(src, "install-dapp")
+            self.assertEqual((self.root / "large/video").stat().st_size, 50 * 1024 * 1024)
+            self.assertEqual((self.root / "large/files/519").read_text(), "data")
+            with self.assertRaises(ValueError):
+                fleet.upload(".dapp", io.BytesIO(b"partial"), path.stat().st_size)
+            with self.assertRaises(zipfile.BadZipFile):
+                remote.receive(io.BytesIO(b"partial"), "install-dapp")
+            self.assertEqual((self.root / "large/index.html").read_text(), "<h1>Large</h1>")
+
+    def test_manager_refresh_and_stale_results(self):
+        import runpy
+        import sys
+        with (patch.object(client, "HOME", self.root.parent / "manager"),
+              patch.dict(sys.modules, {"client": client}),
+              patch("threading.Thread.start")):
+            fleet = runpy.run_path("manager/manager.pyw")["Fleet"]()
+        host = "aa" * 32
+        fleet.found(host, "demo", "192.0.2.1")
+        snapshot = fleet({"op": "fleet"})
+        fleet.found(host, "demo", "192.0.2.1")
+        self.assertEqual(snapshot, fleet({"op": "fleet"}))
+        device = fleet.devices[host]
+        device["status"] = "Offline"
+        fleet.found(host, "demo", "192.0.2.2")
+        self.assertTrue(fleet.wake.is_set())
+        with patch.object(client, "request", return_value={"active": "new"}):
+            fleet.send(host, {"action": "launch", "app": "new"})
+        with patch.object(client, "request", side_effect=TimeoutError):
+            fleet.probe(host, device, "192.0.2.2")
+        self.assertEqual(fleet.devices[host]["active"], "new")
+        self.assertEqual(fleet.devices[host]["status"], "Online")
+        fleet.wake.clear()
+        fleet({"op": "discover"})
+        self.assertTrue(fleet.wake.is_set())
+
+    def test_unresponsive_display_does_not_block_another(self):
+        import runpy
+        import sys
+        import threading
+        with (patch.object(client, "HOME", self.root.parent / "manager"),
+              patch.dict(sys.modules, {"client": client}),
+              patch("threading.Thread.start")):
+            fleet = runpy.run_path("manager/manager.pyw")["Fleet"]()
+        for i in (1, 2):
+            fleet.devices[i] = dict(ip=f"192.0.2.{i}", status="Offline")
+        second_done = threading.Event()
+
+        def request(ip, host, payload):
+            if host == 1:
+                if not second_done.wait(3):
+                    raise TimeoutError()
+            else:
+                second_done.set()
+            return {"active": "example"}
+
+        class EndRefresh(Exception):
+            pass
+
+        with (patch.object(client, "request", side_effect=request),
+              patch.object(fleet.wake, "wait", side_effect=EndRefresh),
+              self.assertRaises(EndRefresh)):
+            fleet.refresh()
+        self.assertTrue(all(d["status"] == "Online" for d in fleet.devices.values()))
+        self.assertFalse(fleet.pending)

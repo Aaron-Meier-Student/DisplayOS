@@ -1,5 +1,7 @@
 """Device-side pairing, one-way discovery and restricted SSH operations."""
 import base64
+import io
+import zipfile
 import json
 import os
 from pathlib import Path
@@ -14,7 +16,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import launcher
-from protocol import (APP_ID, DISCOVERY, MAX_BYTES, MAX_FILES, PAIR, code,
+from protocol import (APP_ID, DISCOVERY, inspect_bundle, PAIR, code,
                       key_line, public_key, receive_key)
 
 CONFIG = Path("/etc/displayos")
@@ -77,28 +79,24 @@ def pair():
                 systemctl("stop", "displayos-discovery.service")
 
 
-def deploy(app, files, plugin=False):
+def deploy(app, files, plugin=False, archive=None):
     root = launcher.STATE / "plugins" if plugin else launcher.DEPLOYED
     if not APP_ID.fullmatch(app) or (launcher.APPS / app).exists():
         raise ValueError("Invalid or built-in app ID")
-    if not isinstance(files, dict) or not 1 <= len(files) <= MAX_FILES:
+    if not isinstance(files, dict) or not files:
         raise ValueError("Invalid file count")
     root.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root.parent) as temp:
         folder = Path(temp) / app
-        total = 0
         for name, encoded in files.items():
             path = Path(name)
             if "\\" in name or path.is_absolute() or ".." in path.parts or not path.name:
                 raise ValueError("Invalid app path")
-            data = base64.b64decode(encoded, validate=True)
-            total += len(data)
-            if total > MAX_BYTES:
-                raise ValueError("App too large")
             dest = folder / path
             dest.parent.mkdir(parents=True, exist_ok=True)
-            with dest.open("xb") as stream:
-                stream.write(data)
+            source = archive.open(encoded) if archive else io.BytesIO(base64.b64decode(encoded, validate=True))
+            with source, dest.open("xb") as stream:
+                shutil.copyfileobj(source, stream, 1024 * 1024)
         manifest = json.loads((folder / ("plugin.json" if plugin else "app.json")).read_text())
         if plugin and (manifest["type"] != "native" or not isinstance(manifest["name"], str)
                        or not manifest["name"].strip() or manifest["id"] != app):
@@ -149,7 +147,7 @@ def status():
             "plugins": services, "disabled": [k for k in services if disabled(k).exists()]}
 
 
-def command(request):
+def command(request, archive=None):
     action = request["action"]
     app = request.get("app", "")
     if action == "status":
@@ -161,7 +159,7 @@ def command(request):
         raise ValueError("Invalid package ID")
     plugin = action.endswith("-plugin")
     if action in ("deploy", "deploy-plugin"):
-        deploy(app, request["files"], plugin)
+        deploy(app, request["files"], plugin, archive)
         if plugin:
             launcher.write_state("restart-" + app, secrets.token_hex(8))
         elif app == current():
@@ -194,11 +192,27 @@ def command(request):
     return status()
 
 
-def execute(request):
+def execute(request, archive=None):
     import fcntl
     with (launcher.STATE / "command.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        return command(request)
+        return command(request, archive)
+
+
+def install(path):
+    with zipfile.ZipFile(path) as archive:
+        return execute(inspect_bundle(archive, path.suffix.lower()), archive)
+
+
+def receive(stream, operation):
+    if operation in ("install-dapp", "install-dplugin"):
+        # Spool on the target filesystem, outside the command lock.
+        with tempfile.NamedTemporaryFile(dir=launcher.STATE, suffix="." + operation[8:]) as tmp:
+            shutil.copyfileobj(stream, tmp, 1024 * 1024)
+            tmp.flush()
+            return install(Path(tmp.name))
+    # Continue accepting the original JSON management protocol.
+    return execute(json.load(stream))
 
 
 if __name__ == "__main__":
@@ -206,8 +220,7 @@ if __name__ == "__main__":
     if mode == "announce":
         announce()
     elif mode == "command" and os.getuid() != 0:
-        request = json.loads(sys.stdin.buffer.read(MAX_BYTES * 2 + 1))
-        print(json.dumps(execute(request)))
+        print(json.dumps(receive(sys.stdin.buffer, os.environ.get("SSH_ORIGINAL_COMMAND"))))
     elif os.getuid() == 0 and mode == "pair":
         pair()
     elif os.getuid() == 0 and mode == "unpair":

@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import launcher
 import remote
-from protocol import read_bundle
+import shutil
 import systemops
 import webui
 
@@ -168,7 +168,7 @@ class Device:
         elif op == "scan":
             return self.usb.scan()
         elif op == "install":
-            remote.execute(read_bundle(self.usb.files[req["file"]]))
+            remote.install(self.usb.files[req["file"]])
         elif op == "eject":
             self.usb.eject()
         elif op == "pair":
@@ -220,18 +220,20 @@ def app_server(folder):
                     file = file / "index.html"
                 if not file.resolve().is_relative_to(folder) or not file.is_file():
                     return self.send_error(404)
-            body = file.read_bytes()
+            bridge = b""
             mime = self.guess_type(str(file))
             if mime == "text/html":
-                body += (b'<script src="/.displayos/assets/icons.js"></script>'
+                bridge = (b'<script src="/.displayos/assets/icons.js"></script>'
                          b'<script src="/.displayos/bridge.js"></script>'
                          b'<script src="/.displayos/keyboard.js"></script>')
             self.send_response(200)
             self.send_header("Content-Type", mime)
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(file.stat().st_size + len(bridge)))
             self.end_headers()
-            self.wfile.write(body)
+            with file.open("rb") as src:
+                shutil.copyfileobj(src, self.wfile, 1024 * 1024)
+            self.wfile.write(bridge)
 
         def do_HEAD(self):
             self.send_error(405)
@@ -301,7 +303,8 @@ def run():
                     remote.activate("example")
             elif not browser or browser.poll() is not None:
                 device.scope = None
-                browser = subprocess.Popen(["cog", url], start_new_session=True)
+                browser = subprocess.Popen(["cog", url], start_new_session=True,
+                                           env=dict(os.environ, LD_PRELOAD="/opt/displayos/cog-pointer.so"))
             time.sleep(.5)
     finally:
         for proc in [browser, native] + [p for _, p in plugins.running.values()]:

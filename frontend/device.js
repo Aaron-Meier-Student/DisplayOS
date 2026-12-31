@@ -83,6 +83,15 @@ function packages() {
   return `<section class="panel">${titlebar(app?'Installed applications':'Installed plugins',button('nav:usb','Install from USB','usb'))}
     ${items||empty('puzzle-piece','No plugins installed','Use a USB drive or deploy a plugin from Windows Manager.')}</section>`;
 }
+function hasShortcut(){
+  const t=state.trigger;
+  return !!(t?.first && (['tap','hold'].includes(t.mode) || (t.mode==='sequence' && t.second)));
+}
+function menuVisible(){return !hasShortcut() || state.menuIcon!==false;}
+function menuControl(){
+  const detail=hasShortcut()?'Open the dashboard with the lock button or '+triggerText()+'.':'Configure a keyboard shortcut before hiding the lock button.';
+  return row('lock','Dashboard icon in apps',detail,hasShortcut()?toggle('menuIcon',menuVisible(),'Dashboard icon in apps'):pill('Required'));
+}
 function settings() {
   if(page==='network' && live)return networkPage();
   if(page==='network') return `<section class="panel">${titlebar('Wi-Fi',toggle('wifi',state.wifi,'Wi-Fi'))}
@@ -95,9 +104,11 @@ function settings() {
     ${row('terminal','Terminal authentication','Require a separate unlock for every terminal session.',pill('Required','green'))}
     ${live?row('lock','PIN or password','Change your local credential',button('credential','Change')):''}
     ${row('keyboard','Menu shortcut',triggerText(),button('trigger','Configure','gear'))}
+    ${menuControl()}
     ${row('desktop','Windows Manager',device.status==='Unpaired'?'No manager paired':(live?'Paired':'Paired in this preview'),button('pair-device',device.status==='Unpaired'?'Pair':'Unpair'))}
     </section>`;
   return `<section class="panel">${titlebar('Device settings')}
+    ${menuControl()}
     ${row('monitor','Device name',device.name,button('rename','Edit','pencil-simple'))}
     ${row('stack','Startup application',state.library[device.startup].name,button('nav:apps','Change'))}
     ${row('wifi-high','Network',state.wifi?state.network:'Offline',ib('nav:network','caret-right','Network settings'))}
@@ -119,6 +130,7 @@ function editTrigger() {
       const mode=$('#mode').value, seconds=Number($('#seconds').value);
       if(mode==='hold'&&(!Number.isInteger(seconds)||seconds<1||seconds>10)) return fail('Choose 1 through 10 seconds.');
       state.trigger={mode,first:$('#first').dataset.chord,second:$('#second').dataset.chord,seconds:mode==='hold'?seconds:t.seconds};
+      if(!hasShortcut())state.menuIcon=true;
       save();go('security');
     });
   for(const id of ['first','second']) {

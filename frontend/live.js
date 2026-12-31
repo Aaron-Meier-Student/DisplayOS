@@ -17,15 +17,30 @@ function report(error) {
   if(target) target.textContent=error.message;
   else notice(error.message);
 }
+// Keep pending operations visible even while a native dialog is open.
+async function progress(label,fn) {
+  const banner=document.createElement('div');
+  banner.className='pending';
+  banner.setAttribute('role','status');
+  banner.innerHTML='<span></span><progress></progress>';
+  const target=modal.open?modal.querySelector('form'):document.body;
+  const start=Date.now();
+  const update=()=>banner.firstChild.textContent=label+' · '+Math.floor((Date.now()-start)/1000)+' s';
+  update();
+  target.append(banner);
+  const interval=setInterval(update,1000);
+  try {return await fn();}
+  finally {clearInterval(interval);banner.remove();}
+}
 async function task(fn) {
   if(busy)return;
   busy=true;
   try {await fn();}catch(e){report(e);}finally{busy=false;}
 }
 function save() {
-  const {contrast,large,reduced,collapsed,trigger}=state;
+  const {contrast,large,reduced,collapsed,trigger,menuIcon}=state;
   if(desktop) localStorage.setItem('collapsed',String(!!collapsed));
-  else api('prefs',{prefs:{contrast,large,reduced,collapsed,trigger}}).catch(report);
+  else api('prefs',{prefs:{contrast,large,reduced,collapsed,trigger,menuIcon}}).catch(report);
 }
 function updatePublic(data) {
   info=data;
@@ -56,13 +71,33 @@ function inventory(devices,local=[]) {
   }
   device=state.devices[0];
 }
-async function refresh() {
+let fleetSnapshot='';
+async function refresh(background=false) {
   if(desktop) {
     const data=await api('fleet');
-    if(modal.open)return;
+    const detail=modal.open && modal.classList.contains('detail');
+    if((modal.open && !detail) || (background && (busy || document.querySelector('button:active'))))return;
+    const snapshot=JSON.stringify(data);
+    if(snapshot===fleetSnapshot)return;
+    fleetSnapshot=snapshot;
+    const selected=new Set([...selection].map(i=>state.devices[i].host));
+    const host=detail && state.devices[modal.dataset.device].host;
+    const tab=modal.dataset.tab;
     state.events=data.events;
     inventory(data.devices,data.packages);
-    for(const i of selection) if(!isOnline(state.devices[i]||{})) selection.delete(i);
+    selection.clear();
+    state.devices.forEach((d,i)=>{if(selected.has(d.host)&&isOnline(d))selection.add(i);});
+    if(background){
+      const focused=document.activeElement.dataset.do;
+      const scroll=modal.scrollTop;
+      render();
+      if(detail){
+        const index=state.devices.findIndex(d=>d.host===host);
+        if(index<0)closeDialog();
+        else {manage(index,tab);modal.scrollTop=scroll;}
+      }
+      if(focused)document.querySelector('[data-do="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
+    }
   } else {
     const data=await api('status');
     inventory([{...data,status:data.paired?'Online':'Unpaired'}]);
@@ -159,7 +194,7 @@ function render() {
       document.body.prepend(frame);
     }
     if(frame.src!==info.url)frame.src=info.url;
-    view.innerHTML=`<div id="app-menu">${ib('lock','lock','Administrator menu','ghost')}</div>`;
+    view.innerHTML=menuVisible()?`<div id="app-menu">${ib('lock','lock','Administrator menu','ghost')}</div>`:'';
     frame.focus();
   } else view.innerHTML=`<div class="splash">${brand}<div class="progress"></div></div>`;
 }
@@ -172,16 +207,19 @@ window.addEventListener('message',event=>{
 async function navigate(dest) {
   if(desktop)return showManager(dest);
   if(page==='terminal'||dest==='terminal')return lockDevice(dest);
-  await refresh();
+  if(['apps','plugins','settings','security','dashboard'].includes(dest))await refresh();
   go(dest);
   if(dest==='network')await scanNetwork();
   if(dest==='usb')await scanUSB();
 }
-async function scanUSB(){files=await api('scan');render();}
+async function scanUSB(){files=await progress('Scanning USB drives…',()=>api('scan'));render();}
 async function scanNetwork(data={}) {
-  const n=await api('network',data);
+  const label=data.ssid?'Connecting to '+data.ssid+'…':data.enabled===false?'Turning Wi-Fi off…':'Scanning for networks…';
+  hideKeyboard();
+  const n=await progress(label,()=>api('network',data));
   networks=n.ssids;state.radio=n.radio;state.network=n.network;state.wifi=!!n.ip;device.ip=n.ip;
   closeDialog();render();
+  if(data.ssid)notice('Connected to '+data.ssid);
 }
 function confirmLive(title,text,submit,fn) {
   dialog(title,'<p>'+esc(text)+'</p>',submit,async()=>{closeDialog();await fn();});
@@ -191,7 +229,8 @@ async function sendTo(ids,request){
   const errors=[];
   closeDialog();
   for(const target of targets){
-    try {await api('send',{host:target.host,request});}
+    const action=request.file?'Deploying '+request.file:'Sending command';
+    try {await progress(action+' to '+target.name+'…',()=>api('send',{host:target.host,request}));}
     catch(error){errors.push(target.name+' · '+error.message);}
   }
   selection.clear();await refresh();render();
@@ -209,21 +248,22 @@ function deploy(ids,pkg) {
   });
 }
 function importDialog(){
-  dialog('Import package','<input id="file" type="file" accept=".dapp,.dplugin"><p>Choose a trusted package up to 32 MiB.</p>','Import',async()=>{
+  dialog('Import package','<input id="file" type="file" accept=".dapp,.dplugin"><p>Choose a trusted .dapp or .dplugin package.</p>','Import',async()=>{
     const file=$('#file').files[0];
-    if(!file||file.size>33*1024*1024)throw Error('Select a package up to 32 MiB.');
-    const reader=new FileReader();
-    const data=await new Promise((resolve,reject)=>{
-      reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(reader.error);
-      reader.readAsDataURL(file);
+    if(!file||!/[.]d(app|plugin)$/i.test(file.name))throw Error('Select a .dapp or .dplugin package.');
+    await progress('Importing '+file.name+'…',async()=>{
+      const response=await fetch('/upload'+file.name.slice(file.name.lastIndexOf('.')).toLowerCase(),
+        {method:'POST',headers:{Authorization:'Bearer '+token},body:file});
+      const result=await response.json();
+      if(result.error)throw Error(result.error);
     });
-    await api('import',{file:file.name,data});
     closeDialog();await refresh();showManager('catalog');
   });
 }
 async function pair(data) {
-  await api('pair',data);
-  dialog('Pair display','<p id="pairing">Waiting for the manager…</p>');
+  hideKeyboard();
+  await progress('Opening pairing…',()=>api('pair',data));
+  dialog('Pair display','<p id="pairing">'+(desktop?'Connecting to display…':'Waiting for Windows Manager…')+'</p><progress class="pair-progress"></progress>');
   if(!desktop)modal.dataset.pairing='yes';
   clearInterval(pairingTimer);
   pairingTimer=setInterval(async()=>{
@@ -239,14 +279,14 @@ async function pair(data) {
         clearInterval(pairingTimer);
         delete modal.dataset.pairing;
         dialog('Verify pairing','<p>'+esc(result)+'</p><p>Approve only if every group matches Windows Manager.</p>','Approve',async()=>{
-          await api('answer',{approve:true});delete modal.dataset.pairing;closeDialog();await refresh();render();
+          await progress('Enabling remote access…',()=>api('answer',{approve:true}));delete modal.dataset.pairing;closeDialog();await refresh();render();
         });
         modal.dataset.pairing='yes';
       } else {
         $('#pairing').textContent=result;
-        if(result.startsWith('Pairing'))clearInterval(pairingTimer);
+        if(result.startsWith('Pairing')){clearInterval(pairingTimer);$('.pair-progress').remove();}
       }
-    }catch(e){clearInterval(pairingTimer);report(e);}
+    }catch(e){clearInterval(pairingTimer);$('.pair-progress')?.remove();report(e);}
   },800);
 }
 async function packageAction(action,i) {
@@ -297,20 +337,24 @@ async function handle(action) {
     case 'record':recording=b;$('#'+b).textContent='Press keys now…';break;
     case 'toggle':
       if(b==='wifi')return scanNetwork({enabled:!state.radio});
-      state[b]=!state[b];save();render();break;
+      if(b==='menuIcon'){
+        if(!hasShortcut())return notice('Configure a keyboard shortcut first.');
+        state.menuIcon=!menuVisible();
+      }else state[b]=!state[b];
+      save();render();break;
     case 'rescan':return scanNetwork();
     case 'connect':return dialog('Connect to '+esc(networks[i]),field('wifi','Password','type="password" maxlength="64"'),'Connect',()=>scanNetwork({ssid:networks[i],password:$('#wifi').value}));
     case 'scan':return scanUSB();
     case 'eject':await api('eject');files=[];render();break;
     case 'install':return confirmLive('Install trusted package?',files[i]+' · Replaces an existing version with the same ID.','Install',async()=>{
-      await api('install',{file:files[i]});await navigate(files[i].toLowerCase().endsWith('.dapp')?'apps':'plugins');
+      await progress('Installing package…',()=>api('install',{file:files[i]}));await navigate(files[i].toLowerCase().endsWith('.dapp')?'apps':'plugins');
     });
     case 'pair-device':
       if(device.status==='Unpaired')return pair({});
       return confirmLive('Unpair manager?',device.name,'Unpair',async()=>{await api('unpair');await refresh();render();});
     case 'manual':return dialog('Pair by IP',field('ip','IPv4 address'),'Pair',()=>pair({ip:$('#ip').value.trim()}));
     case 'pair':return pair({host:state.devices[i].host});
-    case 'discover':filter='All';await refresh();render();notice('Listening for displays · Select Pair in device Security');break;
+    case 'discover':filter='All';await api('discover');await refresh();render();notice('Listening for displays · Select Pair in device Security');break;
     case 'filter':filter=b;selection.clear();render();break;
     case 'select':
       if(!isOnline(state.devices[i]))return notice('Select a paired online display.');
@@ -380,10 +424,7 @@ setInterval(async()=>{
   polling=true;
   try {
     if(desktop){
-      if(modal.open){await api('fleet');return;}
-      const old=JSON.stringify([state.devices,state.library,state.events]);
-      await refresh();
-      if(!modal.open&&old!==JSON.stringify([state.devices,state.library,state.events]))render();
+      await refresh(true);
     } else if(page==='app'){
       const next=await api('public');
       if(page==='app'&&next.revision!==info.revision){updatePublic(next);render();}
@@ -401,4 +442,4 @@ setInterval(async()=>{
       document.querySelectorAll('.dial').forEach((el,i)=>{el.style.setProperty('--gauge',health[i]+'%');el.querySelector('b').textContent=health[i]+'%';});
     }
   }catch(e){notice(e.message);}finally{polling=false;}
-},desktop?3500:1400);
+},desktop?1000:1400);

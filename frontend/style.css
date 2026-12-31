@@ -26,7 +26,9 @@ small b{color:var(--fg)}
 hr{border:0;border-top:1px solid var(--edge);margin:12px 4px}
 button{cursor:pointer;border:1px solid transparent;border-radius:13px;padding:0 19px;min-height:49px;justify-content:center;gap:9px;font-size:.9em;font-weight:600;background:var(--raised);transition:background .16s,transform .16s,color .16s;touch-action:manipulation;overflow-wrap:anywhere}
 button:hover{background:#38383e}
-button:active{transform:scale(.97)}
+/* Keep the entire hit area stable between mouse down and release in WPE. */
+button>*{pointer-events:none}
+button:active{filter:brightness(.86)}
 :focus-visible{outline:3px solid #ff8a97;outline-offset:3px}
 button.primary{background:var(--red);color:white;box-shadow:inset 0 1px #ffffff1c}
 button.primary:hover{background:#f32b42}
@@ -389,3 +391,7 @@ body[data-role] .manager-bar .line{margin-right:auto}
 #setup{display:grid;gap:15px}
 #setup h1{font-size:1.65rem}
 #setup .error:empty{display:none}
+
+.pending{display:grid;gap:10px;font-size:.94em;overflow-wrap:anywhere}
+body>.pending{position:fixed;z-index:12;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--edge);border-radius:14px;box-shadow:0 8px 28px #0009;padding:18px 24px;width:min(420px,90vw);pointer-events:none}
+.pending progress,.pair-progress{width:100%;height:8px;accent-color:var(--bright)}

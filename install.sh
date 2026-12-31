@@ -15,7 +15,7 @@ if id displayos >/dev/null 2>&1 && [ ! -f "$base/.managed" ]; then
 fi
 if [ "${1:-}" != --image ]; then
     apt-get update
-    xargs apt-get install -y --no-install-recommends < packages.list
+    xargs apt-get install -y --no-install-recommends gcc libc6-dev libwpe-1.0-dev < packages.list
 fi
 install -d "$base" "$base/apps"
 if ! id displayos >/dev/null 2>&1; then
@@ -28,6 +28,12 @@ if ! id displayos >/dev/null 2>&1; then
 fi
 touch "$base/.managed"
 install -m 755 launcher.py "$base/launcher.py"
+install -m 644 sway.conf "$base/sway.conf"
+if [ "${1:-}" = --image ]; then
+    install -m 644 cog-pointer.so "$base/"
+else
+    cc -shared -fPIC -O2 -I/usr/include/wpe-1.0 cog-pointer.c -ldl -o "$base/cog-pointer.so"
+fi
 install -m 644 remote/*.py "$base/"
 install -d "$base/frontend"
 install -m 644 frontend/live.html frontend/style.css frontend/model.js frontend/input.js \

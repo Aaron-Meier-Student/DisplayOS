@@ -77,8 +77,7 @@ def write_state(name, value):
 
 def launch():
     with LOG.open("w") as log:
-        return subprocess.run(["dbus-run-session", "--", "cage", "-s", "--", sys.executable,
-                               "-I", str(BASE / "launcher.py"), "session"],
+        return subprocess.run(["dbus-run-session", "--", "sway", "-c", str(BASE / "sway.conf")],
                               stdout=log, stderr=subprocess.STDOUT).returncode
 
 
@@ -113,7 +112,10 @@ def main():
         if os.geteuid() == 0 or not os.environ.get("WAYLAND_DISPLAY"):
             parser.error("Session requires an unprivileged Wayland display")
         import kiosk
-        return kiosk.run()
+        try:
+            return kiosk.run()
+        finally:
+            subprocess.run(["swaymsg", "exit"], check=False)
     if not (BASE / ".managed").exists():
         if args.mode == "list":
             for key, (name, _) in discover().items():
@@ -154,9 +156,8 @@ def main():
 
 
 def install_package(path):
-    from protocol import read_bundle
     import remote
-    remote.execute(read_bundle(path))
+    remote.install(path)
 
 
 if __name__ == "__main__":

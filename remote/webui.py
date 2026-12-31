@@ -44,15 +44,20 @@ def serve(root, api, role):
             self.send(data, mime)
 
         def do_POST(self):
-            if (self.path != "/api" or self.headers.get("Host") != host
+            if (self.headers.get("Host") != host
                     or self.headers.get("Origin") != "http://" + host
                     or not secrets.compare_digest(self.headers.get("Authorization", ""), "Bearer " + token)):
                 return self.send_error(403)
             try:
                 length = int(self.headers["Content-Length"])
-                if not 0 < length <= 48 * 1024 * 1024:
-                    return self.send_error(413)
-                result = api(json.loads(self.rfile.read(length)))
+                if length <= 0:
+                    return self.send_error(400)
+                if role == "manager" and self.path in ("/upload.dapp", "/upload.dplugin"):
+                    result = api.upload(self.path[7:], self.rfile, length)
+                elif self.path == "/api":
+                    result = api(json.loads(self.rfile.read(length)))
+                else:
+                    return self.send_error(404)
                 self.send(json.dumps({"value": result}).encode())
             except Exception as error:
                 self.send(json.dumps({"error": str(error)[:500] or "Operation failed"}).encode(), status=400)

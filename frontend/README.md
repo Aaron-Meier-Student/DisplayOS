@@ -7,7 +7,7 @@ Extract the whole folder and open **index.html** in Edge. All assets are local. 
 ## Review walkthrough
 
 1. Try **Return to app** and the touch counter. Use **Ctrl + Shift + M** to request administrator access. Some browsers reserve shortcuts. The Preview controls also offer Device login.
-2. Unlock the dashboard. In **Security**, try a single shortcut, a timed hold or a two-step sequence. Wait for the beep or visual cue before the second shortcut. Entering Terminal and returning to the menu each prompt again. Type `help` to see simulated commands.
+2. Unlock the dashboard. In **Security**, try a single shortcut, a timed hold or a two-step sequence. Wait for the beep or visual cue before the second shortcut. With a shortcut set, switch off **Dashboard icon in apps** to try keyboard-only access. Disabling shortcuts restores the icon. Entering Terminal and returning to the menu each prompt again. Type `help` to see simulated commands.
 3. Tap a text or number field to open the appropriate keyboard. Use **Preview controls** to try first-time setup, a simulated USB drive, an app failure or a different screen size.
 4. In **Windows Manager**, pair Hallway, select online displays and deploy a sample package. Manage Living Room to start the new app, then return to **Device preview** to see the change. Opening `index.html#manager` starts in the manager.
 5. Use **Preview controls → Reset preview data** to restore the starting state. The preview uses local browser storage when available.

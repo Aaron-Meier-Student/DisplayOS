@@ -96,15 +96,11 @@ class USB:
                     continue
                 root = Path(mount)
                 for directory, folders, files in os.walk(root):
-                    if len(Path(directory).relative_to(root).parts) >= 4:
-                        folders.clear()
                     for name in files:
                         path = Path(directory) / name
                         if (path.suffix.lower() in (".dapp", ".dplugin") and not path.is_symlink()
                                 and path.is_file() and path.resolve().is_relative_to(root)):
                             self.files[str(path)] = path
-                            if len(self.files) >= 256:
-                                return list(self.files)
         return list(self.files)
 
     def eject(self):

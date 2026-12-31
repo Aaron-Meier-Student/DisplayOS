@@ -44,7 +44,7 @@ and an internet connection. From a trusted checkout run
 
 ```sh
 sudo apt-get update
-sudo apt-get install live-build debootstrap ca-certificates wget file xorriso squashfs-tools
+sudo apt-get install live-build debootstrap ca-certificates wget file xorriso squashfs-tools gcc libc6-dev libwpe-1.0-dev
 sudo sh build-iso.sh
 (cd build && sha256sum -c displayos-amd64.hybrid.iso.sha256)
 ```
@@ -83,7 +83,14 @@ additional packages. Only [the input test](apps/example/) is staged for the ISO.
   or press **Ctrl + Shift + M** to request the administrator menu.
 - **Security** lets you change the credential and record a shortcut, timed
   hold or two-step sequence. After the beep or visible prompt you have five
-  seconds for the second combination. Disabling shortcuts leaves the touch lock available.
+  seconds for the second combination. Test a working keyboard shortcut before
+  turning off **Dashboard icon in apps** in Settings or Security. Disabling
+  shortcuts automatically restores the lock button. If you lose the keyboard,
+  a Debian administrator can restore the default shortcuts and appearance
+  with `sudo mv /var/lib/displayos/prefs /var/lib/displayos/prefs.backup` and a reboot.
+- The Wayland compositor hides the cursor on touch and after three seconds
+  without pointer activity. Moving a mouse brings it back. An active mouse
+  drag keeps the cursor visible until the button is released.
 - The dashboard shows the active app, CPU, memory, storage and recent activity.
   Brightness requires a compatible Linux backlight. Volume requires an ALSA Master mixer.
 - **Applications** sets the startup app independently of starting an app now.
@@ -140,12 +147,16 @@ sudo reboot
 ```
 
 The installer enables automatic login on tty1 for the dedicated unprivileged
-`displayos` user. It installs Cage, Cog and NetworkManager. Interfaces already
+`displayos` user. It installs Sway, Cog and NetworkManager. Interfaces already
 configured in /etc/network/interfaces may still be managed by ifupdown.
 
 ## Manage displays from Windows
 
 Remote management starts disabled. Use a trusted IPv4 network.
+Use matching beta 2 or newer versions for streamed package transfers.
+The manager uploads the ZIP as a binary stream. The display needs room for
+the received archive, its unpacked contents and the previous installation
+during replacement. Live sessions have less free writable space than installed systems.
 
 1. Open **DisplayOS-Manager.exe** on Windows with Microsoft Edge and the OpenSSH
    Client optional feature installed. Allow discovery only on private networks.
@@ -158,6 +169,11 @@ Remote management starts disabled. Use a trusted IPv4 network.
 5. Use **Packages → Import package** to add a trusted .dapp or .dplugin, then
    select displays to deploy it. **Manage** starts apps, changes startup selections,
    controls plugins and reboots devices. Select multiple online devices for bulk actions.
+
+Manager checks paired displays in parallel every five seconds. **Discover displays**
+requests an immediate status check. New announcements, installed packages and
+active apps update automatically, including in the open **Manage** window.
+Import, deployment and pairing show progress while you wait.
 
 The device announces its hostname and public key every five seconds during pairing
 and while paired. Discovery uses UDP 48221, pairing TCP 48223, and the restricted
@@ -190,7 +206,10 @@ Test on the intended hardware before relying on a display.
 
 Open `frontend/index.html` to review the offline simulation. Its sample data
 and credentials are excluded from the installed interface. Production uses
-`frontend/live.html`, the Python loopback service, and Cage with Cog on Debian.
+`frontend/live.html`, the Python loopback service, and Cog in a minimal Sway kiosk
+session on Debian. The build compiles `cog-pointer.c` for Cog alone. It converts
+Linux mouse button codes to the button numbers WPE expects on press and release
+with Debian 13's Cog 0.18.4. Test mouse, touch and dragging when updating Cog.
 
 Run the source checks from the repository root.
 

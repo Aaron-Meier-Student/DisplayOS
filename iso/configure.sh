@@ -24,6 +24,7 @@ cp ../packages.list config/package-lists/displayos.list.chroot
 cp ../iso/preseed.cfg config/preseed/displayos.cfg.installer
 cp ../iso/*.hook.* config/hooks/live/
 mkdir -p config/displayos/apps
-cp ../install.sh ../launcher.py ../profile ../getty.conf config/displayos/
+cc -shared -fPIC -O2 -I/usr/include/wpe-1.0 ../cog-pointer.c -ldl -o config/displayos/cog-pointer.so
+cp ../sway.conf ../install.sh ../launcher.py ../profile ../getty.conf config/displayos/
 cp -R ../frontend ../remote config/displayos/
 cp -R ../apps/example config/displayos/apps/

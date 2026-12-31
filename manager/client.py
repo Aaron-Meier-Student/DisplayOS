@@ -10,7 +10,7 @@ import sys
 
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "remote"))
-from protocol import (APP_ID, DISCOVERY, MAX_BYTES, MAX_FILES, PAIR, SSH,
+from protocol import (APP_ID, DISCOVERY, PAIR, SSH,
                       code, key_line, public_key, receive_key)
 
 HOME = Path.home() / ".displayos"
@@ -71,14 +71,25 @@ def request(ip, host, payload, pairing=False):
         raise ValueError("Pair this device first")
     alias = "displayos-" + host
     pin = HOME / (host + ".known_hosts")
-    pin.write_text(alias + " " + key_line(bytes.fromhex(host)) + "\n")
+    entry = alias + " " + key_line(bytes.fromhex(host)) + "\n"
+    if not pin.exists() or pin.read_text() != entry:
+        pin.write_text(entry)
     args = ["ssh", "-F", "none", "-T", "-p", str(SSH), "-i", str(KEY),
             "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "ConnectTimeout=6",
             "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=none",
             "-o", 'UserKnownHostsFile="' + pin.as_posix() + '"',
             "-o", "HostKeyAlias=" + alias, "displayos@" + str(IPv4Address(ip)), "manage"]
-    result = subprocess.run(args, input=json.dumps(payload).encode(), capture_output=True,
-                            timeout=90, creationflags=FLAGS)
+    if isinstance(payload, Path):
+        if payload.suffix not in (".dapp", ".dplugin"):
+            raise ValueError("Invalid package type")
+        args[-1] = "install-" + payload.suffix[1:]
+        # Bound stalled connections, not the duration of a healthy transfer.
+        args[1:1] = ["-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"]
+        with payload.open("rb") as src:
+            result = subprocess.run(args, stdin=src, capture_output=True, creationflags=FLAGS)
+    else:
+        result = subprocess.run(args, input=json.dumps(payload).encode(), capture_output=True,
+                                timeout=12 if payload.get("action") == "status" else 90, creationflags=FLAGS)
     if result.returncode:
         raise RuntimeError(result.stderr.decode(errors="replace")[-600:] or "SSH failed")
     return json.loads(result.stdout)
@@ -89,15 +100,13 @@ def package(folder, app):
         raise ValueError("Use a new app ID with letters, digits, hyphens or underscores")
     if not (folder / "app.json").is_file():
         raise ValueError("Select a folder containing app.json")
-    total = 0
     files = {}
     for path in folder.rglob("*"):
         if path.is_symlink() or not path.resolve().is_relative_to(folder.resolve()):
             raise ValueError("Links are not supported")
         if path.is_dir():
             continue
-        total += path.stat().st_size
-        if not path.is_file() or total > MAX_BYTES or len(files) >= MAX_FILES:
-            raise ValueError("Use up to 512 regular files and 32 MiB per app")
+        if not path.is_file():
+            raise ValueError("Use regular files only")
         files[path.relative_to(folder).as_posix()] = base64.b64encode(path.read_bytes()).decode()
     return {"action": "deploy", "app": app, "files": files}

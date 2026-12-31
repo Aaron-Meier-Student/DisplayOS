@@ -85,7 +85,7 @@ document.addEventListener('keydown',e=>{
   if (modal.open) return;
   if (page==='locked' && method==='pin' && !e.ctrlKey && !e.altKey && !e.metaKey) {
     if (/^\d$/.test(e.key) || e.key==='Backspace') {e.preventDefault();digit(e.key==='Backspace'?'erase':e.key);}
-    if(e.key==='Enter' && !e.target.closest('button')) {e.preventDefault();unlock();}
+    if(e.key==='Enter' && !e.target.closest('button')) {e.preventDefault();if(live)task(unlock);else unlock();}
   }
   if(page==='app' && !e.repeat) shortcut(e);
 });

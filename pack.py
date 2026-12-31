@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from remote.protocol import APP_ID, MAX_BYTES, MAX_FILES, read_bundle
+from remote.protocol import APP_ID, read_bundle
 
 
 def pack(source, output):
@@ -26,16 +26,14 @@ def pack(source, output):
     dest = output / (key + (".dplugin" if plugin else ".dapp"))
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         path = Path(tmp) / dest.name
-        total = 0
         with ZipFile(path, "w", ZIP_DEFLATED) as archive:
             for file in sorted(source.rglob("*")):
                 if file.is_symlink():
                     raise ValueError("Links are not supported")
                 if file.is_dir():
                     continue
-                total += file.stat().st_size
-                if not file.is_file() or total > MAX_BYTES or len(archive.filelist) >= MAX_FILES:
-                    raise ValueError("Use up to 512 regular files and 32 MiB")
+                if not file.is_file():
+                    raise ValueError("Only regular files can be packaged")
                 archive.write(file, file.relative_to(source))
         read_bundle(path)
         path.replace(dest)

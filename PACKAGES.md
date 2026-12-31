@@ -28,7 +28,7 @@ whole numbers. Custom content security policies can prevent bridge scripts
 from loading. Avoid global variables named `icons`, `keyboard` or `modal`.
 
 For native apps set `type` to `native` and supply a Linux executable or a script
-with a shebang. Native apps replace the browser client in Cage. Provide your own
+with a shebang. Native apps replace the browser client in Sway. Provide your own
 exit and touch input controls. Exiting returns to the display test. The browser
 overlay and browser key bindings are available only in web apps.
 
@@ -60,9 +60,9 @@ dependencies or isolate plugins from each other.
 
 IDs must start with an ASCII letter or digit, followed by letters, digits,
 underscores or hyphens. Maximum length is 64. The ID `example` is reserved.
-Use at most 512 regular files and 32 MiB uncompressed. Use stored or deflated
+DisplayOS imposes no file-count or byte limits. Use stored or deflated
 ZIP entries. Avoid symlinks, absolute paths, parent-directory traversal and
-duplicate names. Never include secrets, private keys or a source checkout.
+duplicate names. ZIP64 is supported. Available memory for archive metadata, free disk space and filesystem limits still apply. Never include secrets, private keys or a source checkout.
 
 From the project root, run the packer with Python 3.11 or newer.
 
@@ -77,8 +77,7 @@ automatically unless disabled. Apps can be launched and selected as startup
 independently through the dashboard.
 
 - **USB** — Copy files to a spare USB drive, unlock **USB drives**, scan and
-  confirm installation. The scanner checks up to four subdirectories deep and
-  lists up to 256 packages. Use **Eject** before removing a drive mounted by
+  confirm installation. The scanner searches subdirectories recursively. Use **Eject** before removing a drive mounted by
   DisplayOS. FAT, exFAT, NTFS and ext4 support depends on installed drivers and
   local mount policy.
 - **Manager** — Import the package, choose **Deploy** and select online displays.

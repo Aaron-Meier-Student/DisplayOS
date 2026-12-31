@@ -32,4 +32,5 @@ function manage(i,tab='app') {
     <div class="actions">${button('restart-device:'+i,'Restart device','power')}${button('deploy:'+i,'Deploy','upload-simple','primary')}</div>`:
     '<p>This device is offline. Reconnect it to manage applications or restart it.</p>'}`,'',null,'detail');
   modal.dataset.device=i;
+  modal.dataset.tab=tab;
 }

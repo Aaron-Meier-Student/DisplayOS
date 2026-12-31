@@ -10,7 +10,7 @@ if [ "$(id -u)" != 0 ]; then
     echo "Run sudo sh build-iso.sh" >&2
     exit 1
 fi
-for tool in lb debootstrap wget file xorriso mksquashfs; do
+for tool in cc lb debootstrap wget file xorriso mksquashfs; do
     command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
 
